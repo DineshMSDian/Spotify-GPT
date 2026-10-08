@@ -1,0 +1,18 @@
+# Runtime
+__pycache__/
+
+# Environment 
+.venv/
+venv/
+.env
+
+# Project misc. folders
+TEMP
+Data
+
+# IDE 
+.idea/
+.vscode/
+
+# Notebooks
+*.ipynb

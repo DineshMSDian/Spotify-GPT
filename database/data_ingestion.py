@@ -1,0 +1,65 @@
+import pandas as pd
+
+from database.configs import DATA_PATH, DROP_COLS, RENAME_COLS, REARRANGE_COLS, FILES
+
+def load_files() -> pd.DataFrame:
+    frames = []
+
+    for file in FILES:
+        df = pd.read_json(DATA_PATH / file, encoding='utf-8')
+        frames.append(df)
+
+    df = pd.concat(frames, ignore_index=True)
+
+    return df
+
+def derive_features(df: pd.DataFrame) -> pd.DataFrame:
+
+    df['time'] = df['ts'].dt.time
+    df['hour'] = df['ts'].dt.hour
+    df['date'] = df['ts'].dt.date
+    df['day'] = df['ts'].dt.day
+    df['day_of_week'] = df['ts'].dt.day_name()
+    df['month'] = df['ts'].dt.month
+    df['month_name'] = df['ts'].dt.month_name()
+    df['year'] = df['ts'].dt.year
+
+    df['duration_minutes'] = df['ms_played'] / 60000
+    df["offline_timestamp"] = df["offline_timestamp"].astype("Int64")
+
+    return df
+
+def preprocessing(df: pd.DataFrame) -> pd.DataFrame:
+
+    df = df.drop(columns=DROP_COLS)
+    df.rename(columns=RENAME_COLS, inplace=True)
+    df['ts'] = pd.to_datetime(df['ts'], utc=True).dt.tz_convert('Asia/Kolkata')
+    df = derive_features(df)
+    df = df[REARRANGE_COLS]
+
+    data_validation(df)
+
+    return df
+
+if __name__ == '__main__':
+
+    def data_validation(df: pd.DataFrame):
+    
+        print(df.shape)
+        print(df.columns.tolist())
+        print(df.isna().sum())
+        print(df['ts'].min())
+        print(df['ts'].max())
+
+        print(
+        df[df['track_name'].isna()].to_string())
+
+    def main():
+        df = load_files()
+        df = preprocessing(df)
+
+        data_validation(df)
+        return '\nData Loading and Preprocessing Completed!'
+
+    main()
+        
