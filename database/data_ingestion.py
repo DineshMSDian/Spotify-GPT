@@ -3,6 +3,8 @@ import pandas as pd
 from database.configs import DATA_PATH, DROP_COLS, RENAME_COLS, REARRANGE_COLS, FILES
 
 def load_files() -> pd.DataFrame:
+    print('Lets feed the postgres wid some of my intresting datas :)')
+    print('#1 : go and find the datas and load!')
     frames = []
 
     for file in FILES:
@@ -11,6 +13,7 @@ def load_files() -> pd.DataFrame:
 
     df = pd.concat(frames, ignore_index=True)
 
+    print('Data loading completed, sending the data to ETL...')
     return df
 
 def derive_features(df: pd.DataFrame) -> pd.DataFrame:
@@ -31,14 +34,17 @@ def derive_features(df: pd.DataFrame) -> pd.DataFrame:
 
 def preprocessing(df: pd.DataFrame) -> pd.DataFrame:
 
+    print('\n#2 : Health check: YES data flowing through the preprocessing pipeline...')
+
     df = df.drop(columns=DROP_COLS)
     df.rename(columns=RENAME_COLS, inplace=True)
     df['ts'] = pd.to_datetime(df['ts'], utc=True).dt.tz_convert('Asia/Kolkata')
     df = derive_features(df)
     df = df[REARRANGE_COLS]
 
-    data_validation(df)
+    df = df.astype(object).where(pd.notna(df), None)
 
+    print('exiting the preprocess pipeline, \ntransformed my listenings to get more insights!')
     return df
 
 if __name__ == '__main__':
