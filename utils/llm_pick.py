@@ -11,9 +11,6 @@ def pick_llm(level: str) -> ChatOpenAI:
     elif level.lower() == 'medium':
         llm = ChatOpenAI(model='openai/gpt-6-luna', temperature=0)
 
-    elif level.lower() == 'high':
-        llm = ChatOpenAI(model='openai/gpt-6-luna-pro', temperature=0)
-
     else:
         raise ValueError(f'unsuppoted value {level}')
 

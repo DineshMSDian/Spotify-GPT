@@ -9,7 +9,7 @@ load_dotenv()
 database_url: str = os.getenv('DATABASE_URL') # pyright: ignore[reportAssignmentType]
 
 def ingest_data(df):
-    print('\n#3 : Entered the ingestion Pipeline, lets squeeze the data and feed postgres')
+    
     with psycopg.connect(database_url) as conn:
         with conn.cursor() as cursor:
 
@@ -17,6 +17,7 @@ def ingest_data(df):
                 cursor.execute(INSERT_INTO_POSTGRES, row)
 
         conn.commit()
+        
     print('<Data Ingestion Cmpleted, Postgres is healthy now!>')
 
 def execute_pipeline():
