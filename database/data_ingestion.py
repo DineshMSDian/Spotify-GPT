@@ -1,6 +1,6 @@
 import pandas as pd
 
-from database.configs import DATA_PATH, DROP_COLS, RENAME_COLS, REARRANGE_COLS, FILES
+from database.configs import DATA_PATH, DROP_COLS, RENAME_COLS, REARRANGE_COLS, FILES, DATA_PROCESSED
 
 def load_files() -> pd.DataFrame:
     print('Lets feed the postgres wid some of my intresting datas :)')
@@ -47,6 +47,10 @@ def preprocessing(df: pd.DataFrame) -> pd.DataFrame:
     print('exiting the preprocess pipeline, \ntransformed my listenings to get more insights!')
     return df
 
+
+
+
+
 if __name__ == '__main__':
 
     def data_validation(df: pd.DataFrame):
@@ -60,12 +64,22 @@ if __name__ == '__main__':
         print(
         df[df['track_name'].isna()].to_string())
 
+    def save_csv(df):
+
+        DATA_PROCESSED.mkdir(parents=True, exist_ok=True)
+        file_path = DATA_PROCESSED / 'spotify_listening.csv'
+
+        df.to_csv(file_path, index=False)
+        return f'Data stored in {DATA_PROCESSED} as spotify_listening.csv'
+    
     def main():
         df = load_files()
         df = preprocessing(df)
+        save_csv(df)
 
-        data_validation(df)
+        # data_validation(df)
         return '\nData Loading and Preprocessing Completed!'
 
+    
     main()
         

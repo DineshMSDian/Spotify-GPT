@@ -18,11 +18,17 @@ def ingest_data(df):
 
         conn.commit()
     print('<Data Ingestion Cmpleted, Postgres is healthy now!>')
+
 def execute_pipeline():
 
     df = load_files()
     df = preprocessing(df)
     ingest_data(df)
+
+
+
+
+
 
 if __name__ == '__main__':
     execute_pipeline()
