@@ -12,7 +12,6 @@ def load_files() -> pd.DataFrame:
         frames.append(df)
 
     df = pd.concat(frames, ignore_index=True)
-
     print('Data loading completed, sending the data to ETL...')
     return df
 

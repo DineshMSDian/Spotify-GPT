@@ -16,6 +16,7 @@ class DatabaseUtil:
 
         if self.connection is None or self.connection.closed:
             raise ConnectionError('Database connection is not available')
+        
         schema_info_context = ''
         schema_info_context = f'Database Schema: Public\n\nTable Name: {table_name}\n\n'
 
