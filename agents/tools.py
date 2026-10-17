@@ -238,3 +238,116 @@ def get_weekly_pattern_by_month_week(year: int | None = None) -> str:
     ORDER BY week_of_month ASC
     """
     return _run_tool_query(query, params)
+
+
+@tool
+def get_most_skipped_tracks(year: int | None = None, limit: int = 10) -> str:
+    """Get tracks with the most skips (is_skipped = true), optionally filtered by year."""
+    filters = ['is_skipped = true', 'track_name IS NOT NULL']
+    params: list = []
+    if year is not None:
+        filters.append('year = %s')
+        params.append(year)
+    params.append(_clamp_limit(limit))
+    where_sql = ' AND '.join(filters)
+    query = f"""
+    SELECT
+        track_name,
+        MAX(artist_name) AS artist_name,
+        COUNT(*) AS skip_count
+    FROM {FULL_TABLE}
+    WHERE {where_sql}
+    GROUP BY spotify_track_uri, track_name
+    ORDER BY skip_count DESC
+    LIMIT %s
+    """
+    return _run_tool_query(query, tuple(params))
+
+
+@tool
+def get_most_skipped_artists(year: int | None = None, limit: int = 10) -> str:
+    """Get artists with the most skipped events, optionally filtered by year."""
+    filters = ['is_skipped = true', 'artist_name IS NOT NULL']
+    params: list = []
+    if year is not None:
+        filters.append('year = %s')
+        params.append(year)
+    params.append(_clamp_limit(limit))
+    where_sql = ' AND '.join(filters)
+    query = f"""
+    SELECT
+        artist_name,
+        COUNT(*) AS skip_count
+    FROM {FULL_TABLE}
+    WHERE {where_sql}
+    GROUP BY artist_name
+    ORDER BY skip_count DESC
+    LIMIT %s
+    """
+    return _run_tool_query(query, tuple(params))
+
+
+@tool
+def get_skip_rate_by_time_of_day(year: int | None = None) -> str:
+    """Get skip count and skip percentage by time_of_day (morning, afternoon, evening, night), optionally filtered by year."""
+    where_clause = 'WHERE year = %s' if year is not None else ''
+    params = (year,) if year is not None else None
+    query = f"""
+    SELECT
+        time_of_day,
+        COUNT(*) AS total_events,
+        COUNT(*) FILTER (WHERE is_skipped = true) AS skip_count,
+        ROUND(100.0 * COUNT(*) FILTER (WHERE is_skipped = true) / NULLIF(COUNT(*), 0), 2) AS skip_rate_pct
+    FROM {FULL_TABLE}
+    {where_clause}
+    GROUP BY time_of_day
+    ORDER BY skip_count DESC
+    """
+    return _run_tool_query(query, params)
+
+
+@tool
+def get_longest_repeat_streaks(year: int | None = None, limit: int = 10) -> str:
+    """Get the longest consecutive repeat streaks of the same song in a session (current_song_streak), optionally filtered by year."""
+    filters = ['track_name IS NOT NULL']
+    params: list = []
+    if year is not None:
+        filters.append('year = %s')
+        params.append(year)
+    params.append(_clamp_limit(limit))
+    where_sql = ' AND '.join(filters)
+    query = f"""
+    SELECT
+        track_name,
+        artist_name,
+        current_song_streak AS max_repeat_streak,
+        ROUND(current_song_streak_played_ms / 60000.0, 2) AS streak_minutes,
+        current_song_streak_started_at,
+        local_date
+    FROM {FULL_TABLE}
+    WHERE {where_sql}
+    ORDER BY current_song_streak DESC, current_song_streak_played_ms DESC
+    LIMIT %s
+    """
+    return _run_tool_query(query, tuple(params))
+
+
+@tool
+def get_longest_shuffle_streaks(year: int | None = None, limit: int = 10) -> str:
+    """Get the longest consecutive shuffle streaks inside listening sessions, optionally filtered by year."""
+    where_clause = 'WHERE year = %s' if year is not None else ''
+    params: list = [year] if year is not None else []
+    params.append(_clamp_limit(limit))
+    query = f"""
+    SELECT
+        session_id,
+        MAX(shuffle_streak) AS max_shuffle_streak,
+        MIN(local_date) AS session_date,
+        COUNT(*) FILTER (WHERE qualified_play = true) AS qualified_plays
+    FROM {FULL_TABLE}
+    {where_clause}
+    GROUP BY session_id
+    ORDER BY max_shuffle_streak DESC
+    LIMIT %s
+    """
+    return _run_tool_query(query, tuple(params))
