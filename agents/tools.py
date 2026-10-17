@@ -142,3 +142,99 @@ def get_yearly_wrapped_summary() -> str:
     ORDER BY year ASC
     """
     return _run_tool_query(query)
+
+
+@tool
+def get_monthly_listening_trend(year: int | None = None) -> str:
+    """Get monthly listening trend (qualified plays, unique tracks, and hours listened) optionally filtered by year."""
+    where_clause = 'WHERE qualified_play = true AND year = %s' if year is not None else 'WHERE qualified_play = true'
+    params = (year,) if year is not None else None
+    query = f"""
+    SELECT
+        year,
+        month,
+        COUNT(*) AS qualified_plays,
+        COUNT(DISTINCT spotify_track_uri) AS unique_tracks,
+        ROUND(SUM(seconds_played) / 3600.0, 2) AS total_hours
+    FROM {FULL_TABLE}
+    {where_clause}
+    GROUP BY year, month
+    ORDER BY year ASC, month ASC
+    """
+    return _run_tool_query(query, params)
+
+
+@tool
+def get_time_of_day_breakdown(year: int | None = None) -> str:
+    """Get listening breakdown across morning, afternoon, evening, and night in IST, optionally filtered by year."""
+    where_clause = 'WHERE qualified_play = true AND year = %s' if year is not None else 'WHERE qualified_play = true'
+    params = (year,) if year is not None else None
+    query = f"""
+    SELECT
+        time_of_day,
+        COUNT(*) AS qualified_plays,
+        ROUND(SUM(seconds_played) / 3600.0, 2) AS total_hours,
+        COUNT(DISTINCT spotify_track_uri) AS unique_tracks
+    FROM {FULL_TABLE}
+    {where_clause}
+    GROUP BY time_of_day
+    ORDER BY total_hours DESC
+    """
+    return _run_tool_query(query, params)
+
+
+@tool
+def get_weekday_vs_weekend_stats(year: int | None = None) -> str:
+    """Compare weekday vs weekend listening volume, hours, and skip rate, optionally filtered by year."""
+    where_clause = 'WHERE year = %s' if year is not None else ''
+    params = (year,) if year is not None else None
+    query = f"""
+    SELECT
+        day_type,
+        COUNT(*) FILTER (WHERE qualified_play = true) AS qualified_plays,
+        ROUND(COALESCE(SUM(seconds_played) FILTER (WHERE qualified_play = true), 0) / 3600.0, 2) AS total_hours,
+        ROUND(100.0 * COUNT(*) FILTER (WHERE is_skipped = true) / NULLIF(COUNT(*), 0), 2) AS skip_rate_pct
+    FROM {FULL_TABLE}
+    {where_clause}
+    GROUP BY day_type
+    ORDER BY total_hours DESC
+    """
+    return _run_tool_query(query, params)
+
+
+@tool
+def get_listening_mode_breakdown(year: int | None = None) -> str:
+    """Get listening breakdown across listening modes (user_search, shuffle, sequential), optionally filtered by year."""
+    where_clause = 'WHERE year = %s' if year is not None else ''
+    params = (year,) if year is not None else None
+    query = f"""
+    SELECT
+        listening_mode,
+        COUNT(*) AS total_events,
+        COUNT(*) FILTER (WHERE qualified_play = true) AS qualified_plays,
+        ROUND(COALESCE(SUM(seconds_played) FILTER (WHERE qualified_play = true), 0) / 3600.0, 2) AS total_hours,
+        ROUND(100.0 * COUNT(*) FILTER (WHERE is_skipped = true) / NULLIF(COUNT(*), 0), 2) AS skip_rate_pct
+    FROM {FULL_TABLE}
+    {where_clause}
+    GROUP BY listening_mode
+    ORDER BY qualified_plays DESC
+    """
+    return _run_tool_query(query, params)
+
+
+@tool
+def get_weekly_pattern_by_month_week(year: int | None = None) -> str:
+    """Get listening activity grouped by week_of_month (1 through 5), optionally filtered by year."""
+    where_clause = 'WHERE qualified_play = true AND year = %s' if year is not None else 'WHERE qualified_play = true'
+    params = (year,) if year is not None else None
+    query = f"""
+    SELECT
+        week_of_month,
+        COUNT(*) AS qualified_plays,
+        ROUND(SUM(seconds_played) / 3600.0, 2) AS total_hours
+    FROM {FULL_TABLE}
+    {where_clause}
+    GROUP BY week_of_month
+    ORDER BY week_of_month ASC
+    """
+    return _run_tool_query(query, params)
