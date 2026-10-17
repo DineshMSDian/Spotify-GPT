@@ -25,6 +25,7 @@ class SpotifyState(BaseModel):
     needs_clarification: bool = False
     route_used: str = ''
     tool_name: str = ''
+    pending_tool_calls: list[dict] = Field(default_factory=list)
     schema_info_context: str = ''
     generated_sql_query: str = ''
     is_safe: Literal['Yes', 'No'] = 'Yes'
