@@ -116,3 +116,107 @@ def run_predefined_tool(state: SpotifyState) -> dict:
         'tool_name': ', '.join(tool_names),
         'sql_execution_result': json.dumps(outputs),
     }
+
+
+def generate_sql_with_context(state: SpotifyState) -> dict:
+    schema_info = state.schema_info_context
+    if not schema_info:
+        db = DatabaseUtil()
+        try:
+            schema_info = db.schema_details()
+        finally:
+            db.close()
+
+    llm = pick_llm('high')
+    prompt = SQL_GENERATION_PROMPT.format(
+        schema_context=SCHEMA_CONTEXT,
+        schema_info_context=schema_info,
+        guardrail_reason=state.guardrail_reason or 'None',
+        enriched_question=state.enriched_question,
+    )
+    response = llm.invoke(prompt)
+    cleaned = clean_sql(response.content if isinstance(response.content, str) else str(response.content))
+    return {
+        'schema_info_context': schema_info,
+        'generated_sql_query': cleaned,
+        'route_used': 'dynamic_sql',
+    }
+
+
+def sql_guardrail(state: SpotifyState) -> dict:
+    is_valid, cleaned_sql, reason = validate_sql_safety(state.generated_sql_query)
+    if not is_valid:
+        return {
+            'generated_sql_query': cleaned_sql,
+            'is_safe': 'No',
+            'guardrail_reason': reason,
+            'retry_count': state.retry_count + 1,
+        }
+
+    llm = pick_llm('low')
+    judge_llm = llm.with_structured_output(JudgeSchema)
+    judge_prompt = SQL_JUDGE_PROMPT.format(
+        table_name=FULL_TABLE_NAME,
+        enriched_question=state.enriched_question,
+        generated_sql_query=cleaned_sql,
+    )
+    judge_result = judge_llm.invoke(judge_prompt)
+    if judge_result.decision == 'No':
+        return {
+            'generated_sql_query': cleaned_sql,
+            'is_safe': 'No',
+            'guardrail_reason': judge_result.comments,
+            'retry_count': state.retry_count + 1,
+        }
+
+    return {
+        'generated_sql_query': cleaned_sql,
+        'is_safe': 'Yes',
+        'guardrail_reason': '',
+    }
+
+
+def execute_readonly_sql(state: SpotifyState) -> dict:
+    db = DatabaseUtil()
+    try:
+        result = db.execute_readonly(state.generated_sql_query)
+    except Exception as exc:
+        return {
+            'is_safe': 'No',
+            'guardrail_reason': f'PostgreSQL execution error: {exc}',
+            'retry_count': state.retry_count + 1,
+            'sql_execution_result': json.dumps({'error': str(exc)}),
+        }
+    finally:
+        db.close()
+
+    return {
+        'is_safe': 'Yes',
+        'sql_execution_result': json.dumps(result),
+    }
+
+
+def sql_fallback_response(state: SpotifyState) -> dict:
+    message = (
+        'I could not safely generate a valid read-only query for that request. '
+        'Could you rephrase your Spotify listening question with a bit more detail?'
+    )
+    return {
+        'messages': [AIMessage(content=message)],
+        'final_response': message,
+    }
+
+
+def generate_response(state: SpotifyState) -> dict:
+    llm = pick_llm('medium')
+    prompt = WRAPPED_RESPONSE_PROMPT.format(
+        enriched_question=state.enriched_question,
+        route_used=state.route_used or 'predefined_tool',
+        sql_execution_result=state.sql_execution_result,
+    )
+    response = llm.invoke(prompt)
+    answer = response.content if isinstance(response.content, str) else str(response.content)
+    return {
+        'messages': [AIMessage(content=answer)],
+        'final_response': answer,
+    }
