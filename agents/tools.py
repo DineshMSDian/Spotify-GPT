@@ -351,3 +351,178 @@ def get_longest_shuffle_streaks(year: int | None = None, limit: int = 10) -> str
     LIMIT %s
     """
     return _run_tool_query(query, tuple(params))
+
+
+@tool
+def get_session_statistics(year: int | None = None, limit: int = 5) -> str:
+    """Get overall listening session summary (total sessions, avg minutes per session) and longest individual listening sessions, optionally filtered by year."""
+    where_clause = 'WHERE year = %s' if year is not None else ''
+    params: list = [year] if year is not None else []
+    params.append(_clamp_limit(limit))
+    query = f"""
+    WITH session_agg AS (
+        SELECT
+            session_id,
+            MIN(local_date) AS session_date,
+            COUNT(*) AS total_events,
+            COUNT(*) FILTER (WHERE qualified_play = true) AS qualified_plays,
+            ROUND(SUM(seconds_played) / 60.0, 2) AS session_minutes
+        FROM {FULL_TABLE}
+        {where_clause}
+        GROUP BY session_id
+    )
+    SELECT
+        (SELECT COUNT(*) FROM session_agg) AS total_sessions,
+        (SELECT ROUND(AVG(session_minutes), 2) FROM session_agg) AS avg_session_minutes,
+        session_id,
+        session_date,
+        total_events,
+        qualified_plays,
+        session_minutes
+    FROM session_agg
+    ORDER BY session_minutes DESC
+    LIMIT %s
+    """
+    return _run_tool_query(query, tuple(params))
+
+
+@tool
+def get_binge_listening_days(year: int | None = None, limit: int = 10) -> str:
+    """Get top binge listening calendar dates (local_date) ranked by total hours listened, optionally filtered by year."""
+    filters = ['qualified_play = true']
+    params: list = []
+    if year is not None:
+        filters.append('year = %s')
+        params.append(year)
+    params.append(_clamp_limit(limit))
+    where_sql = ' AND '.join(filters)
+    query = f"""
+    SELECT
+        local_date,
+        day_type,
+        COUNT(*) AS qualified_plays,
+        COUNT(DISTINCT spotify_track_uri) AS unique_tracks,
+        ROUND(SUM(seconds_played) / 3600.0, 2) AS total_hours
+    FROM {FULL_TABLE}
+    WHERE {where_sql}
+    GROUP BY local_date, day_type
+    ORDER BY total_hours DESC
+    LIMIT %s
+    """
+    return _run_tool_query(query, tuple(params))
+
+
+@tool
+def get_artist_deep_dive(artist_name: str, year: int | None = None) -> str:
+    """Get detailed Spotify stats for a specific artist (case-insensitive partial match): plays, hours, skip rate, first/last listen, and top tracks."""
+    filters = ['artist_name ILIKE %s']
+    params: list = [f'%{artist_name.strip()}%']
+    if year is not None:
+        filters.append('year = %s')
+        params.append(year)
+    where_sql = ' AND '.join(filters)
+
+    summary_sql = f"""
+    SELECT
+        MAX(artist_name) AS matched_artist,
+        COUNT(*) FILTER (WHERE qualified_play = true) AS qualified_plays,
+        COUNT(*) FILTER (WHERE is_skipped = true) AS skipped_plays,
+        COUNT(DISTINCT spotify_track_uri) FILTER (WHERE qualified_play = true) AS unique_tracks,
+        ROUND(COALESCE(SUM(seconds_played) FILTER (WHERE qualified_play = true), 0) / 3600.0, 2) AS total_hours,
+        MIN(local_date) AS first_listen_date,
+        MAX(local_date) AS last_listen_date
+    FROM {FULL_TABLE}
+    WHERE {where_sql}
+    """
+
+    top_tracks_sql = f"""
+    SELECT
+        track_name,
+        COUNT(*) FILTER (WHERE qualified_play = true) AS play_count,
+        ROUND(COALESCE(SUM(seconds_played) FILTER (WHERE qualified_play = true), 0) / 60.0, 2) AS total_minutes
+    FROM {FULL_TABLE}
+    WHERE {where_sql} AND qualified_play = true AND track_name IS NOT NULL
+    GROUP BY spotify_track_uri, track_name
+    ORDER BY play_count DESC
+    LIMIT 5
+    """
+
+    db = DatabaseUtil()
+    try:
+        summary = db.execute_readonly(summary_sql, tuple(params))
+        top_tracks = db.execute_readonly(top_tracks_sql, tuple(params))
+    finally:
+        db.close()
+    return json.dumps({'summary': summary['rows'], 'top_tracks': top_tracks['rows']})
+
+
+@tool
+def get_track_deep_dive(track_name: str, year: int | None = None) -> str:
+    """Get detailed Spotify stats for a specific song/track (case-insensitive partial match): plays, skips, minutes, max repeat streak, and first/last listen."""
+    filters = ['track_name ILIKE %s']
+    params: list = [f'%{track_name.strip()}%']
+    if year is not None:
+        filters.append('year = %s')
+        params.append(year)
+    where_sql = ' AND '.join(filters)
+    query = f"""
+    SELECT
+        track_name,
+        MAX(artist_name) AS artist_name,
+        spotify_track_uri,
+        COUNT(*) FILTER (WHERE qualified_play = true) AS qualified_plays,
+        COUNT(*) FILTER (WHERE is_skipped = true) AS skipped_plays,
+        ROUND(COALESCE(SUM(seconds_played) FILTER (WHERE qualified_play = true), 0) / 60.0, 2) AS total_minutes,
+        MAX(current_song_streak) AS max_repeat_streak,
+        MIN(local_date) AS first_listen_date,
+        MAX(local_date) AS last_listen_date
+    FROM {FULL_TABLE}
+    WHERE {where_sql}
+    GROUP BY spotify_track_uri, track_name
+    ORDER BY qualified_plays DESC
+    LIMIT 5
+    """
+    return _run_tool_query(query, tuple(params))
+
+
+@tool
+def get_playback_reason_breakdown(year: int | None = None) -> str:
+    """Get counts of how tracks started (reason_start) and ended (reason_end), optionally filtered by year."""
+    where_clause = 'WHERE year = %s' if year is not None else ''
+    params = (year,) if year is not None else None
+    query = f"""
+    SELECT
+        reason_start,
+        reason_end,
+        COUNT(*) AS event_count
+    FROM {FULL_TABLE}
+    {where_clause}
+    GROUP BY reason_start, reason_end
+    ORDER BY event_count DESC
+    LIMIT 20
+    """
+    return _run_tool_query(query, params)
+
+
+ALL_TOOLS = [
+    get_overall_listening_summary,
+    get_top_artists,
+    get_top_tracks,
+    get_top_albums,
+    get_yearly_wrapped_summary,
+    get_monthly_listening_trend,
+    get_time_of_day_breakdown,
+    get_weekday_vs_weekend_stats,
+    get_listening_mode_breakdown,
+    get_weekly_pattern_by_month_week,
+    get_most_skipped_tracks,
+    get_most_skipped_artists,
+    get_skip_rate_by_time_of_day,
+    get_longest_repeat_streaks,
+    get_longest_shuffle_streaks,
+    get_session_statistics,
+    get_binge_listening_days,
+    get_artist_deep_dive,
+    get_track_deep_dive,
+    get_playback_reason_breakdown,
+]
