@@ -4,6 +4,9 @@ from langchain_anthropic import ChatAnthropic
 
 load_dotenv()
 
+if not os.getenv('LANGSMITH_API_KEY', '').strip():
+    os.environ['LANGSMITH_TRACING'] = 'false'
+
 
 def _build_anthropic_llm(model: str, max_tokens: int = 2048) -> ChatAnthropic:
     api_key = os.getenv('ANTHROPIC_API_KEY', '').strip()
