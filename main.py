@@ -1,15 +1,30 @@
-from utils.database import DatabaseUtil
-from dotenv import load_dotenv
-import os
+from langchain_core.messages import AIMessage, HumanMessage
 
-load_dotenv()
+from agents.graph import spotify_agent
 
-DB_URL = os.getenv('DATABASE_URL')
 
-db_connection = DatabaseUtil(DB_URL)
+def run_cli():
+    print('Spotify-GPT Ready! Ask anything about your Spotify history (type exit to quit).')
+    history = []
 
-context = db_connection.schema_details('spotify_listening')
-print(context)
+    while True:
+        question = input('\nYou: ').strip()
+        if not question:
+            continue
+        if question.lower() in ('exit', 'quit', 'q'):
+            print('Catch you on the next track!')
+            break
 
-with open('schema_info_xontext.txt', 'w') as f:
-    f.write(context)
+        result = spotify_agent.invoke({
+            'user_question': question,
+            'messages': history,
+        })
+        answer = result.get('final_response', '')
+        print(f'\nSpotify-GPT:\n{answer}')
+
+        history.append(HumanMessage(content=question))
+        history.append(AIMessage(content=answer))
+
+
+if __name__ == '__main__':
+    run_cli()
