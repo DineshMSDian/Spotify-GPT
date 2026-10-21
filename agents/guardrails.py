@@ -45,6 +45,9 @@ def validate_sql_safety(raw_sql: str) -> tuple[bool, str, str]:
         return False, cleaned, 'Multiple SQL statements are not allowed.'
 
     no_strings = re.sub(r"'[^']*'", "''", cleaned)
+    if '--' in no_strings or '/*' in no_strings:
+        return False, cleaned, 'SQL comments are not allowed in generated queries.'
+
     keyword_match = FORBIDDEN_KEYWORDS.search(no_strings)
     if keyword_match:
         return False, cleaned, f'Forbidden SQL keyword detected: {keyword_match.group(1).upper()}.'
