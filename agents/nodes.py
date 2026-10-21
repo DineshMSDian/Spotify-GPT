@@ -25,6 +25,20 @@ def request_dynamic_sql(reason: str) -> str:
     return reason
 
 
+def _extract_text(content) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, dict) and item.get('type') == 'text':
+                parts.append(item.get('text', ''))
+            elif isinstance(item, str):
+                parts.append(item)
+        return '\n'.join(p for p in parts if p).strip()
+    return str(content)
+
+
 def _format_history(messages: list) -> str:
     if not messages:
         return 'No previous messages.'
@@ -135,7 +149,7 @@ def generate_sql_with_context(state: SpotifyState) -> dict:
         enriched_question=state.enriched_question,
     )
     response = llm.invoke(prompt)
-    cleaned = clean_sql(response.content if isinstance(response.content, str) else str(response.content))
+    cleaned = clean_sql(_extract_text(response.content))
     return {
         'schema_info_context': schema_info,
         'generated_sql_query': cleaned,
@@ -215,7 +229,7 @@ def generate_response(state: SpotifyState) -> dict:
         sql_execution_result=state.sql_execution_result,
     )
     response = llm.invoke(prompt)
-    answer = response.content if isinstance(response.content, str) else str(response.content)
+    answer = _extract_text(response.content)
     return {
         'messages': [AIMessage(content=answer)],
         'final_response': answer,
