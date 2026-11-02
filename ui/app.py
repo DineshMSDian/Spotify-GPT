@@ -144,19 +144,22 @@ def send_chat_message(question: str, history: list[dict]) -> dict:
     return response.json()
 
 
+def render_trace(trace: dict):
+    with st.expander('🔍 Inspect Agent Trace'):
+        st.write(f"**Status:** {trace.get('status')}")
+        if trace.get('route_used'):
+            st.write(f"**Route:** {trace.get('route_used')}")
+        if trace.get('tool_used'):
+            st.write(f"**Tool(s):** `{trace.get('tool_used')}`")
+        if trace.get('sql_query'):
+            st.code(trace['sql_query'], language='sql')
+
+
 for msg in st.session_state['chat_history']:
     with st.chat_message(msg['role']):
         st.markdown(msg['content'])
         if msg['role'] == 'assistant' and msg.get('trace'):
-            trace = msg['trace']
-            with st.expander('🔍 Inspect Agent Trace'):
-                st.write(f"**Status:** {trace.get('status')}")
-                if trace.get('route_used'):
-                    st.write(f"**Route:** {trace.get('route_used')}")
-                if trace.get('tool_used'):
-                    st.write(f"**Tool(s):** `{trace.get('tool_used')}`")
-                if trace.get('sql_query'):
-                    st.code(trace['sql_query'], language='sql')
+            render_trace(msg['trace'])
 
 
 user_input = st.chat_input('Ask about your Spotify Wrapped, artists, skips, sessions, or streaks...')
@@ -184,14 +187,7 @@ if active_question:
                     'tool_used': data.get('tool_used'),
                     'sql_query': data.get('sql_query'),
                 }
-                with st.expander('🔍 Inspect Agent Trace'):
-                    st.write(f"**Status:** {trace.get('status')}")
-                    if trace.get('route_used'):
-                        st.write(f"**Route:** {trace.get('route_used')}")
-                    if trace.get('tool_used'):
-                        st.write(f"**Tool(s):** `{trace.get('tool_used')}`")
-                    if trace.get('sql_query'):
-                        st.code(trace['sql_query'], language='sql')
+                render_trace(trace)
 
                 st.session_state['chat_history'].append({'role': 'user', 'content': active_question})
                 st.session_state['chat_history'].append({
