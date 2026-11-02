@@ -122,3 +122,82 @@ with st.sidebar:
         st.session_state['chat_history'] = []
         st.session_state['queued_prompt'] = None
         st.rerun()
+
+
+if 'chat_history' not in st.session_state:
+    st.session_state['chat_history'] = []
+
+if 'queued_prompt' not in st.session_state:
+    st.session_state['queued_prompt'] = None
+
+
+def send_chat_message(question: str, history: list[dict]) -> dict:
+    payload = {
+        'question': question,
+        'history': [
+            {'role': item['role'], 'content': item['content']}
+            for item in history
+        ],
+    }
+    response = requests.post(f'{API_URL}/chat', json=payload, timeout=120)
+    response.raise_for_status()
+    return response.json()
+
+
+for msg in st.session_state['chat_history']:
+    with st.chat_message(msg['role']):
+        st.markdown(msg['content'])
+        if msg['role'] == 'assistant' and msg.get('trace'):
+            trace = msg['trace']
+            with st.expander('🔍 Inspect Agent Trace'):
+                st.write(f"**Status:** {trace.get('status')}")
+                if trace.get('route_used'):
+                    st.write(f"**Route:** {trace.get('route_used')}")
+                if trace.get('tool_used'):
+                    st.write(f"**Tool(s):** `{trace.get('tool_used')}`")
+                if trace.get('sql_query'):
+                    st.code(trace['sql_query'], language='sql')
+
+
+user_input = st.chat_input('Ask about your Spotify Wrapped, artists, skips, sessions, or streaks...')
+active_question = st.session_state.pop('queued_prompt', None) or user_input
+
+if active_question:
+    with st.chat_message('user'):
+        st.markdown(active_question)
+
+    with st.chat_message('assistant'):
+        with st.spinner('Digging through your listening history...'):
+            try:
+                data = send_chat_message(active_question, st.session_state['chat_history'])
+                answer = data['answer']
+                status = data.get('status', 'ok')
+                if status == 'clarification':
+                    st.info('Needs clarification before running query:')
+                elif status == 'rejected':
+                    st.warning('Outside Spotify listening scope:')
+                st.markdown(answer)
+
+                trace = {
+                    'status': status,
+                    'route_used': data.get('route_used'),
+                    'tool_used': data.get('tool_used'),
+                    'sql_query': data.get('sql_query'),
+                }
+                with st.expander('🔍 Inspect Agent Trace'):
+                    st.write(f"**Status:** {trace.get('status')}")
+                    if trace.get('route_used'):
+                        st.write(f"**Route:** {trace.get('route_used')}")
+                    if trace.get('tool_used'):
+                        st.write(f"**Tool(s):** `{trace.get('tool_used')}`")
+                    if trace.get('sql_query'):
+                        st.code(trace['sql_query'], language='sql')
+
+                st.session_state['chat_history'].append({'role': 'user', 'content': active_question})
+                st.session_state['chat_history'].append({
+                    'role': 'assistant',
+                    'content': answer,
+                    'trace': trace,
+                })
+            except Exception as exc:
+                st.error(f'Failed to reach Spotify-GPT backend: {exc}')
