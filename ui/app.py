@@ -64,3 +64,61 @@ st.markdown("""
     <p>Ask anything about 4 years of your listening history — powered by LangGraph, 20 Wrapped SQL tools &amp; safe dynamic SQL.</p>
 </div>
 """, unsafe_allow_html=True)
+
+
+SAMPLE_QUESTIONS = [
+    'Give me my overall Spotify Wrapped summary',
+    'Who were my top 5 artists in 2024 by listening hours?',
+    'Which time of day do I skip songs the most?',
+    'What is my longest repeat streak on a single song?',
+    'Compare my weekday vs weekend listening habits',
+    'How much did I listen in shuffle vs user_search mode?',
+]
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def fetch_overview():
+    response = requests.get(f'{API_URL}/overview', timeout=15)
+    response.raise_for_status()
+    return response.json()
+
+
+with st.sidebar:
+    st.subheader('📊 Your Listening Snapshot')
+    try:
+        overview = fetch_overview()
+        st.markdown(
+            f"""
+            <div class="metric-card">
+                <div class="metric-label">Total Listening Time</div>
+                <div class="metric-value">{overview['total_hours']:,.1f} hrs</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Qualified Plays</div>
+                <div class="metric-value">{overview['qualified_plays']:,}</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Unique Tracks / Artists</div>
+                <div class="metric-value">{overview['unique_tracks']:,} / {overview['unique_artists']:,}</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">All-Time #1 Artist</div>
+                <div class="metric-value">{overview.get('top_artist') or 'N/A'}</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    except Exception:
+        st.warning('Start FastAPI backend to load live Wrapped overview.')
+
+    st.divider()
+    st.subheader('⚡ Try a Wrapped Prompt')
+    for idx, prompt in enumerate(SAMPLE_QUESTIONS):
+        if st.button(prompt, key=f'sample_{idx}', use_container_width=True):
+            st.session_state['queued_prompt'] = prompt
+
+    st.divider()
+    if st.button('🗑️ Clear Conversation', use_container_width=True):
+        st.session_state['chat_history'] = []
+        st.session_state['queued_prompt'] = None
+        st.rerun()
