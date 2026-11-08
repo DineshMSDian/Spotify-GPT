@@ -10,8 +10,10 @@ if not os.getenv('LANGSMITH_API_KEY', '').strip():
 
 def _build_anthropic_llm(model: str, max_tokens: int = 2048) -> ChatAnthropic:
     api_key = os.getenv('ANTHROPIC_API_KEY', '').strip()
+    api_url = os.getenv('ANTHROPIC_API_URL', 'https://api.anthropic.com').strip()
     return ChatAnthropic(
         model=model,
+        anthropic_api_url=api_url,
         anthropic_api_key=api_key,
         temperature=0,
         max_tokens=max_tokens,
