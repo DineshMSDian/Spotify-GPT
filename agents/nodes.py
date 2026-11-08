@@ -171,6 +171,7 @@ def sql_guardrail(state: SpotifyState) -> dict:
     judge_llm = llm.with_structured_output(JudgeSchema)
     judge_prompt = SQL_JUDGE_PROMPT.format(
         table_name=FULL_TABLE_NAME,
+        schema_context=SCHEMA_CONTEXT,
         enriched_question=state.enriched_question,
         generated_sql_query=cleaned_sql,
     )

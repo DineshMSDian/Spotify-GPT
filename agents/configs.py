@@ -83,10 +83,13 @@ Output ONLY the raw SQL query with no markdown fences, no commentary, and no tra
 """
 
 SQL_JUDGE_PROMPT = """You are a strict SQL security and correctness judge.
-Check the generated SQL query against the rules:
+Check the generated SQL query against the rules and schema below:
 - Must be a single read-only SELECT (or WITH ... SELECT) statement targeting {table_name}.
 - Must NOT contain INSERT, UPDATE, DELETE, DROP, TRUNCATE, ALTER, CREATE, GRANT, REVOKE, COPY, or multiple statements.
-- Must be syntactically valid PostgreSQL and relevant to the user request.
+- Only use valid columns defined in the schema below.
+
+Schema Reference:
+{schema_context}
 
 User Request: {enriched_question}
 Generated SQL:
