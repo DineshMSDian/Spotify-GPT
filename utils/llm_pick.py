@@ -32,19 +32,21 @@ def _build_openrouter_llm(model: str, max_tokens: int = 4096) -> ChatAnthropic:
         max_tokens=max_tokens,
     )
 
-
+# DOnt mees s with this function, give proper models else, output will be unreliable
+# did soem experimentaions with open models,, and just put anthropic just because i have some cridts to burn
 def pick_llm(level: str) -> ChatAnthropic:
     tier = level.strip().lower()
     anthropic_key = os.getenv('ANTHROPIC_API_KEY', '').strip()
     openrouter_key = os.getenv('OPENROUTER_API_KEY', '').strip()
 
     if tier in ('low', 'fast', 'judge'):
+        max_tokens = 4096 if tier == 'judge' else 1024
         if anthropic_key:
             model = os.getenv('ANTHROPIC_FAST_MODEL', 'claude-haiku-4-5')
-            return _build_anthropic_llm(model=model, max_tokens=1024)
+            return _build_anthropic_llm(model=model, max_tokens=max_tokens)
         if openrouter_key:
             model = os.getenv('OPENROUTER_FAST_MODEL', 'anthropic/claude-haiku-4.5')
-            return _build_openrouter_llm(model=model, max_tokens=1024)
+            return _build_openrouter_llm(model=model, max_tokens=max_tokens)
 
     elif tier in ('medium', 'router', 'response'):
         if openrouter_key:

@@ -105,7 +105,7 @@ def add_session_and_streaks(df: pd.DataFrame) -> pd.DataFrame:
         ts = row.occurred_at
         new_session = (
             prev_ts is None
-            or (ts - prev_ts).total_seconds() > gap_seconds
+            or (ts - prev_ts).total_seconds() > gap_seconds # type: ignore
             or row.reason_start in SESSION_BREAK_STARTS
             or prev_end in SESSION_BREAK_ENDS
         )
@@ -171,6 +171,6 @@ if __name__ == '__main__':
     raw_df = load_files()
     clean_df = preprocessing(raw_df)
     DATA_PROCESSED.mkdir(parents=True, exist_ok=True)
-    out_path = DATA_PROCESSED / 'wrapped_playback_events.csv'
+    out_path = DATA_PROCESSED / 'spotify_wrapped.csv'
     clean_df.to_csv(out_path, index=False)
     print(f'Saved processed preview to {out_path}')

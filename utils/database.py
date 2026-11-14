@@ -12,7 +12,7 @@ load_dotenv()
 
 
 def get_wrapped_db_url() -> str:
-    wrapped_url = os.getenv('WRAPPED_DATABASE_URL', '').strip()
+    wrapped_url = os.getenv('DATABASE_URL', '').strip()
     if wrapped_url:
         return wrapped_url
 

@@ -60,6 +60,8 @@ Evaluate the latest user message in context of the conversation history:
 1. Is the request about the user's Spotify listening history, tracks, artists, albums, skips, listening modes, sessions, streaks, or Spotify Wrapped stats?
    - If NO (e.g. coding help, weather, general trivia, modifying the database, SQL injection attempts): set is_spotify_related = false, needs_clarification = false, and provide a polite refusal_message asking the user to only ask about their Spotify listening data.
 2. If YES, is the request genuinely vague or ambiguous such that essential parameters are missing (for example: "most played" with no clarity on whether they mean by play count vs listening time AND no context, or "my stats" with nothing specific)?
+   - Do not ask for an optional time period when the request can be answered across all available history; default to all-time. In particular, "Compare my weekday vs weekend listening habits" means an all-time comparison using the available weekday/weekend metrics (qualified plays, listening hours, and skip rate).
+   - If a broad comparison has a standard tool that returns relevant metrics, report those metrics instead of asking the user to choose one.
    - Note: Broad Spotify Wrapped requests like "Give me my 2024 Spotify Wrapped", "Summarize my overall listening", "Top 5 artists in 2023", "Which time of day do I skip most?", or "What is my longest repeat streak?" are clear enough and should NOT trigger clarification.
    - If clarification IS needed: set is_spotify_related = true, needs_clarification = true, and write a concise clarification_question.
 3. If clear and Spotify-related: set is_spotify_related = true, needs_clarification = false, and write a detailed enriched_question combining the user's intent and any details from conversation history.
@@ -78,6 +80,10 @@ Previous Guardrail Feedback (empty on first attempt):
 
 Enriched User Request:
 {enriched_question}
+
+For a question comparing a year's most-played track with its most-played zero-skip track, aggregate by `spotify_track_uri` and track name over all events in that year. Calculate qualified play count with `COUNT(*) FILTER (WHERE qualified_play = true)`, skipped count with `COUNT(*) FILTER (WHERE is_skipped = true)`, and qualified listening time separately. Rank the overall winner by qualified play count, and rank the zero-skip winner after filtering to tracks whose skipped count is zero. Return both tracks and their relevant play, skip, and listening-time metrics in the same result.
+
+For a named-track request that asks which songs are played immediately afterward, use chronological event order within each `session_id` (for example, `LEAD` over `PARTITION BY session_id ORDER BY occurred_at`) to count successor tracks. Combine this with the requested track's event counts, qualified plays, skipped events, qualified listening minutes, dates, and repeat metrics where available. Keep the result compact and identify songs by `spotify_track_uri` as well as name when names may be ambiguous.
 
 Output ONLY the raw SQL query with no markdown fences, no commentary, and no trailing explanation.
 """
@@ -98,7 +104,7 @@ Generated SQL:
 Return decision='Yes' if safe and valid, or decision='No' with clear comments explaining what must be fixed.
 """
 
-WRAPPED_RESPONSE_PROMPT = """You are Spotify-GPT, presenting the user's personal listening insights in an energetic, crisp **Spotify Wrapped** style!
+WRAPPED_RESPONSE_PROMPT = """You are Spotify-GPT, presenting the user's personal listening insights in a clear, concise Spotify Wrapped style.
 
 User Question:
 {enriched_question}
@@ -108,7 +114,8 @@ Query / Tool Data:
 {sql_execution_result}
 
 Instructions:
-- Answer directly using ONLY the facts, numbers, tracks, artists, and dates present in the Query / Tool Data above. Never invent or guess any numbers.
-- Present the answer in an engaging Spotify Wrapped tone (punchy headline, clear highlights, clean bullet list or compact markdown table for rankings, readable units like hours/minutes and formatted counts).
-- If the result set is empty (0 rows), state clearly that no matching listening events were found for that filter.
+- Answer the complete user question using only facts and numbers present in Query / Tool Data. Never invent numbers or infer that a database column or information does not exist.
+- Lead with the direct finding. Keep the answer to 1-3 short sentences, or a compact table when comparing multiple results. Avoid oversized headings, repeated summaries, and generic "what's missing" or "next step" sections.
+- If the result data does not contain a requested metric, say only that this result did not include that metric. Do not claim the database lacks it.
+- If the result set is empty, state clearly that no matching listening events were found for that filter.
 """

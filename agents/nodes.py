@@ -51,9 +51,12 @@ def _format_history(messages: list) -> str:
 
 
 def enrich_and_guardrail(state: SpotifyState) -> dict:
+
     llm = pick_llm('low')
+
     structured_llm = llm.with_structured_output(InputGuardrailOutput)
     history_text = _format_history(state.messages)
+
     prompt = INPUT_GUARDRAIL_PROMPT.format(
         history=history_text,
         user_question=state.user_question,
@@ -91,8 +94,11 @@ def agent_router(state: SpotifyState) -> dict:
     llm = pick_llm('medium').bind_tools(ALL_TOOLS + [request_dynamic_sql])
     router_instruction = (
         'You are the Spotify-GPT agent router. Pick one or more of the 20 predefined tools if they directly answer '
-        'the user request. Only call request_dynamic_sql if the question requires custom filtering, joins, grouping, '
-        'or metrics not supported by the predefined tools.\n\n'
+        'the complete user request. If the request combines rankings or comparisons with per-track skip counts, '
+        'zero-skip filtering, or other metrics that the selected tool does not return, use request_dynamic_sql. '
+        'Use request_dynamic_sql for multi-part questions that require aggregating several metrics per track, '
+        'analyzing which tracks play immediately after a named track, or describing a custom listening pattern; do not '
+        'substitute a top-tracks-only result for the full request.\n\n'
         f'User Question: {state.enriched_question}'
     )
     response = llm.invoke(router_instruction)
@@ -141,7 +147,7 @@ def generate_sql_with_context(state: SpotifyState) -> dict:
         finally:
             db.close()
 
-    llm = pick_llm('high')
+    llm = pick_llm('sql')
     prompt = SQL_GENERATION_PROMPT.format(
         schema_context=SCHEMA_CONTEXT,
         schema_info_context=schema_info,
@@ -167,7 +173,7 @@ def sql_guardrail(state: SpotifyState) -> dict:
             'retry_count': state.retry_count + 1,
         }
 
-    llm = pick_llm('low')
+    llm = pick_llm('judge')
     judge_llm = llm.with_structured_output(JudgeSchema)
     judge_prompt = SQL_JUDGE_PROMPT.format(
         table_name=FULL_TABLE_NAME,
@@ -175,7 +181,15 @@ def sql_guardrail(state: SpotifyState) -> dict:
         enriched_question=state.enriched_question,
         generated_sql_query=cleaned_sql,
     )
-    judge_result = judge_llm.invoke(judge_prompt)
+    try:
+        judge_result = judge_llm.invoke(judge_prompt)
+    except Exception:
+        return {
+            'generated_sql_query': cleaned_sql,
+            'is_safe': 'No',
+            'guardrail_reason': 'The SQL safety judge returned incomplete or invalid output. Regenerate a shorter query and try again.',
+            'retry_count': state.retry_count + 1,
+        }
     if judge_result.decision == 'No':
         return {
             'generated_sql_query': cleaned_sql,
@@ -223,7 +237,7 @@ def sql_fallback_response(state: SpotifyState) -> dict:
 
 
 def generate_response(state: SpotifyState) -> dict:
-    llm = pick_llm('medium')
+    llm = pick_llm('response')
     prompt = WRAPPED_RESPONSE_PROMPT.format(
         enriched_question=state.enriched_question,
         route_used=state.route_used or 'predefined_tool',

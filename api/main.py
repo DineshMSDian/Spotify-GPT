@@ -1,9 +1,11 @@
 import asyncio
+import os
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from langchain_core.messages import AIMessage, HumanMessage
+from langsmith import tracing_context
 
 from agents.graph import spotify_agent
 from api.schemas import ChatRequest, ChatResponse, OverviewResponse
@@ -11,6 +13,14 @@ from database.configs import DB_SCHEMA, TABLE_NAME
 from utils.database import DatabaseUtil
 
 FULL_TABLE = f'{DB_SCHEMA}.{TABLE_NAME}'
+
+
+def _invoke_traced_agent(agent, agent_input: dict):
+    with tracing_context(
+        enabled=bool(os.getenv('LANGSMITH_API_KEY', '').strip()),
+        project_name=os.getenv('LANGSMITH_PROJECT', 'Spotify-GPT'),
+    ):
+        return agent.invoke(agent_input)
 
 
 @asynccontextmanager
@@ -111,7 +121,8 @@ async def chat(request: ChatRequest):
 
     try:
         result = await asyncio.to_thread(
-            app.state.agent.invoke,
+            _invoke_traced_agent,
+            app.state.agent,
             {'user_question': request.question, 'messages': messages},
         )
     except Exception as exc:

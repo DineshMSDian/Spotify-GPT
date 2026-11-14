@@ -8,9 +8,9 @@ PROJECT_PATH = Path(__file__).resolve().parents[1]
 DATA_PATH = PROJECT_PATH / 'data' / 'raw'
 DATA_PROCESSED = PROJECT_PATH / 'data' / 'processed'
 
-DB_NAME = os.getenv('WRAPPED_DB_NAME', 'spotify_wrapped_agent')
-DB_SCHEMA = os.getenv('WRAPPED_DB_SCHEMA', 'wrapped')
-TABLE_NAME = os.getenv('WRAPPED_TABLE_NAME', 'playback_events')
+DB_NAME = os.getenv('DB_NAME')
+DB_SCHEMA = os.getenv('DB_SCHEMA')
+TABLE_NAME = os.getenv('TABLE_NAME')
 
 FILES = [
     'Streaming_History_Audio_2022.json',

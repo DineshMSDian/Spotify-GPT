@@ -9,7 +9,9 @@ venv/
 # Project misc. folders
 TEMP
 Data
-*.md
+data/raw/
+data/processed/
+dev
 
 # IDE 
 .idea/
@@ -17,3 +19,5 @@ Data
 
 # Notebooks
 *.ipynb
+
+.langgraph_api
